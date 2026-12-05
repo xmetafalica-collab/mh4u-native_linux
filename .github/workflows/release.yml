@@ -3,7 +3,7 @@ name: Release
 # Builds MH4U for PC and publishes a GitHub Release automatically.
 #   - push a tag vX.Y.Z  -> build and publish the release for that tag
 #   - Run workflow (manual) -> build only, upload the artifacts (no release)
-# Linux x64 is the primary target; the Windows build is best-effort and never blocks the Linux release.
+# Linux x64 is the target. (The Windows build is disabled for now: it is not the priority and only slows the run down.)
 
 on:
   push:
@@ -27,9 +27,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build python3 pkg-config curl ca-certificates \
-            libgl1-mesa-dev libglu1-mesa-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libgles2-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxfixes-dev \
-            libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libxss-dev libxrender-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libdbus-1-dev libudev-dev libdecor-0-dev liburing-dev libusb-1.0-0-dev \
             libasound2-dev libpulse-dev
 
       - name: Build SDL3 3.4.18 (static)
@@ -99,40 +100,32 @@ jobs:
             build/pc/MH4U-Linux-*.tar.gz
             build/pc/MH4U-Linux-*.tar.gz.sha256
 
-  windows:
-    name: Windows x64 (best effort)
-    runs-on: windows-latest
-    continue-on-error: true
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up MSYS2 (llvm-mingw)
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          install: git
-
-      - name: Fetch llvm-mingw
-        shell: pwsh
-        run: |
-          $ver = "20241217"
-          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/llvm-mingw-$ver-ucrt-x86_64.zip"
-          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
-          Expand-Archive -Path "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath "$env:RUNNER_TEMP\llvm-mingw" -Force
-          "LLVM_MINGW=$env:RUNNER_TEMP\llvm-mingw\llvm-mingw-$ver-ucrt-x86_64" | Out-File -Append $env:GITHUB_ENV
-
-      - name: Build MH4U (Windows)
-        shell: bash
-        run: |
-          export PATH="$RUNNER_TEMP/llvm-mingw/llvm-mingw-20241217-ucrt-x86_64/bin:$PATH"
-          PACK=1 bash scripts/build_pc.sh
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: MH4U-Windows
-          path: |
-            build/pc/MH4U-PC-*.zip
-            build/pc/MH4U-PC-*.zip.sha256
-          if-no-files-found: error
+  # Windows x64 build is disabled for now (not the priority; it only slows the run down).
+  # Re-enable by uncommenting the job below.
+  #
+  # windows:
+  #   name: Windows x64 (best effort)
+  #   runs-on: windows-latest
+  #   continue-on-error: true
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Fetch llvm-mingw
+  #       shell: pwsh
+  #       run: |
+  #         $ver = "20241217"
+  #         $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/llvm-mingw-$ver-ucrt-x86_64.zip"
+  #         Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+  #         Expand-Archive -Path "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath "$env:RUNNER_TEMP\llvm-mingw" -Force
+  #         "LLVM_MINGW=$env:RUNNER_TEMP\llvm-mingw\llvm-mingw-$ver-ucrt-x86_64" | Out-File -Append $env:GITHUB_ENV
+  #     - name: Build MH4U (Windows)
+  #       shell: bash
+  #       run: |
+  #         export PATH="$RUNNER_TEMP/llvm-mingw/llvm-mingw-20241217-ucrt-x86_64/bin:$PATH"
+  #         PACK=1 bash scripts/build_pc.sh
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: MH4U-Windows
+  #         path: |
+  #           build/pc/MH4U-PC-*.zip
+  #           build/pc/MH4U-PC-*.zip.sha256
+  #         if-no-files-found: error

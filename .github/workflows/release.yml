@@ -10,6 +10,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish a release for (e.g. v1.0.3). Leave empty to only build."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -21,6 +26,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ] && [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
+          VERSION="${TAG#v}"
+          if [ -n "$TAG" ]; then PUBLISH=true; else PUBLISH=false; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "resolved tag='$TAG' version='$VERSION' publish=$PUBLISH"
 
       - name: Install dependencies
         run: |
@@ -68,9 +85,9 @@ jobs:
           if-no-files-found: error
 
       - name: Prepare release notes
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.ver.outputs.publish == 'true'
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${{ steps.ver.outputs.version }}"
           python3 - "$VERSION" > "$RUNNER_TEMP/release_body.md" <<'PY'
           import sys
           version = sys.argv[1]
@@ -92,13 +109,17 @@ jobs:
           PY
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.ver.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: MH4U ${{ steps.ver.outputs.tag }}
           body_path: ${{ runner.temp }}/release_body.md
           files: |
             build/pc/MH4U-Linux-*.tar.gz
             build/pc/MH4U-Linux-*.tar.gz.sha256
+          fail_on_unmatched_files: true
+          make_latest: true
 
   # Windows x64 build is disabled for now (not the priority; it only slows the run down).
   # Re-enable by uncommenting the job below.

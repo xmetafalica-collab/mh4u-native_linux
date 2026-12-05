@@ -1,0 +1,135 @@
+name: Release
+
+# Builds MH4U for PC and publishes a GitHub Release automatically.
+#   - push a tag vX.Y.Z  -> build and publish the release for that tag
+#   - Run workflow (manual) -> build only, upload the artifacts (no release)
+# Linux x64 is the primary target; the Windows build is best-effort and never blocks the Linux release.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build python3 pkg-config curl ca-certificates \
+            libgl1-mesa-dev libglu1-mesa-dev
+
+      - name: Build SDL3 3.4.18 (static)
+        run: |
+          set -e
+          SDL_VERSION=3.4.18
+          curl -fL -o "$RUNNER_TEMP/SDL3.tar.gz" \
+            "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+          tar -xzf "$RUNNER_TEMP/SDL3.tar.gz" -C "$RUNNER_TEMP"
+          cmake -S "$RUNNER_TEMP/SDL3-$SDL_VERSION" -B "$RUNNER_TEMP/sdl3-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl3" \
+            -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build "$RUNNER_TEMP/sdl3-build" --target install --parallel
+
+      - name: Build MH4U
+        run: |
+          ID=$(python3 mh4n/tools/build_game.py --print-id --pc)
+          echo "PC code library id $ID"
+          SDL3_DIR="$HOME/sdl3/lib/cmake/SDL3" bash scripts/build_pc_linux.sh -DSDL3_DIR="$HOME/sdl3/lib/cmake/SDL3"
+
+      - name: Package
+        run: |
+          ID=$(python3 mh4n/tools/build_game.py --print-id --pc)
+          B="$PWD/build/pc" ROOT="$PWD" MH4N="$PWD/mh4n" SDL3="$HOME/sdl3" \
+            SDL3_SRC="$RUNNER_TEMP/SDL3-3.4.18" PY=python3 ID="$ID" PACK=1 \
+            bash app_native/pc/make_folder_linux.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MH4U-Linux
+          path: |
+            build/pc/MH4U-Linux-*.tar.gz
+            build/pc/MH4U-Linux-*.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Prepare release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 - "$VERSION" > "$RUNNER_TEMP/release_body.md" <<'PY'
+          import sys
+          version = sys.argv[1]
+          lines = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+          out, inside = [], False
+          for ln in lines:
+              if ln.startswith("## "):
+                  if inside:
+                      break
+                  inside = ln.strip() == f"## {version}"
+                  if inside:
+                      continue
+              if inside:
+                  out.append(ln)
+              if ln.strip() == "## Español":
+                  break
+          print(f"MH4U for PC (Linux x64) {version}\n")
+          print("\n".join(out).strip() or "See CHANGELOG.md for details.")
+          PY
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: ${{ runner.temp }}/release_body.md
+          files: |
+            build/pc/MH4U-Linux-*.tar.gz
+            build/pc/MH4U-Linux-*.tar.gz.sha256
+
+  windows:
+    name: Windows x64 (best effort)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (llvm-mingw)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: git
+
+      - name: Fetch llvm-mingw
+        shell: pwsh
+        run: |
+          $ver = "20241217"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/llvm-mingw-$ver-ucrt-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath "$env:RUNNER_TEMP\llvm-mingw" -Force
+          "LLVM_MINGW=$env:RUNNER_TEMP\llvm-mingw\llvm-mingw-$ver-ucrt-x86_64" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build MH4U (Windows)
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/llvm-mingw/llvm-mingw-20241217-ucrt-x86_64/bin:$PATH"
+          PACK=1 bash scripts/build_pc.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MH4U-Windows
+          path: |
+            build/pc/MH4U-PC-*.zip
+            build/pc/MH4U-PC-*.zip.sha256
+          if-no-files-found: error

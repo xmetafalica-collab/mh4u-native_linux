@@ -2,6 +2,27 @@
 
 [Español más abajo](#español)
 
+## 1.0.3
+
+Your code library stays valid: there's no need to build it again.
+
+1.0.3 brings **MH4U for Linux** (x64): the same app as the Windows build, with the same runtime, settings,
+saves, mods and multiplayer. It is built from source (`scripts/build_pc_linux.sh`: system clang/gcc, SDL3 3.4.18,
+CMake + Ninja) and published on the release as `MH4U-Linux-<version>.tar.gz`, with its SHA-256.
+
+### MH4U for Linux (new)
+
+- `MH4U` runs your own copy natively on Linux x64 (64-bit, a graphics card with Vulkan and OpenGL), with the same
+  game folder as the Windows build. The archive has the program only, nothing of the game.
+- **The code library is built with the project's tools** (`mh4n/tools/build_game.py --pc`, Python 3.10+ and Zig):
+  `mh4u_code_native.dll` and its `.id` go beside the game, as on Windows. The in-app builder is not on Linux yet.
+- **Keyboard and mouse, the touch screen, the window modes, the frame rate, saves, mods and LAN rooms** work as on
+  Windows.
+- **Not on Linux yet** (the window is presented as SDR): HDR output, Discord Rich Presence, the in-app builder, the
+  display-scanline VSync and the PC performance readout. They do nothing for now.
+- **Auto-releases:** a GitHub Actions workflow builds Linux (and, best effort, Windows) and publishes the release on a
+  `vX.Y.Z` tag.
+
 ## 1.0.2.5
 
 It installs over 1.0.2, and your code library stays valid: there's no need to build it again.
@@ -746,6 +767,28 @@ MH4U for Android is free. Only the links khorne-hub gives are official: if you g
 came with ads, it isn't the official one. Check the APK's SHA-256 against the release's `.sha256` file.
 
 ## Español
+
+## 1.0.3
+
+Tu librería de código sigue sirviendo: no hace falta crearla de nuevo.
+
+La 1.0.3 trae **MH4U para Linux** (x64): la misma app que la versión para Windows, con el mismo runtime, ajustes,
+partidas, mods y multijugador. Se compila desde el código fuente (`scripts/build_pc_linux.sh`: clang/gcc del sistema,
+SDL3 3.4.18, CMake + Ninja) y se publica en el release como `MH4U-Linux-<versión>.tar.gz`, con su SHA-256.
+
+### MH4U para Linux (nuevo)
+
+- `MH4U` ejecuta tu propia copia de forma nativa en Linux x64 (64 bits, una placa de video con Vulkan y OpenGL), con
+  la misma carpeta de juego que la versión para Windows. El archivo trae solo el programa, nada del juego.
+- **La librería de código se arma con las herramientas del proyecto** (`mh4n/tools/build_game.py --pc`, Python 3.10+ y
+  Zig): `mh4u_code_native.dll` y su `.id` van junto al juego, como en Windows. El builder dentro de la app todavía no
+  está en Linux.
+- **Teclado y mouse, la pantalla táctil, los modos de ventana, la tasa de cuadros, las partidas, los mods y las salas
+  LAN** funcionan como en Windows.
+- **Todavía no en Linux** (la ventana se presenta como SDR): salida HDR, Discord Rich Presence, el builder de la app,
+  el VSync por línea de exploración del display y el readout de rendimiento de PC. Por ahora no hacen nada.
+- **Auto-releases:** un flujo de GitHub Actions compila Linux (y, con lo que salga, Windows) y publica el release en un
+  tag `vX.Y.Z`.
 
 ## 1.0.2.5
 

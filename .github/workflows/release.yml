@@ -27,7 +27,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build python3 pkg-config curl ca-certificates \
-            libgl1-mesa-dev libglu1-mesa-dev
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxfixes-dev \
+            libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
+            libasound2-dev libpulse-dev
 
       - name: Build SDL3 3.4.18 (static)
         run: |

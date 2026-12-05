@@ -119,7 +119,7 @@ jobs:
             build/pc/MH4U-Linux-*.tar.gz
             build/pc/MH4U-Linux-*.tar.gz.sha256
           fail_on_unmatched_files: true
-          make_latest: true
+          make_latest: ${{ !contains(steps.ver.outputs.tag, '-') }}
 
   # Windows x64 build is disabled for now (not the priority; it only slows the run down).
   # Re-enable by uncommenting the job below.

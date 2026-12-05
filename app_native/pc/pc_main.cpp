@@ -32,6 +32,12 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <execinfo.h>
+#include <signal.h>
+#include <unistd.h>
+#endif
+
 #include "hooks.h"
 #include "app_live.h"
 #include "app_settings.h"
@@ -102,6 +108,24 @@ using mh4n::u32;
 using mh4n::u64;
 using mh4n::u8;
 
+// MH4U_CONSOLE_LOG: the log goes to the console (stdout) as well as to log.txt (the launcher's own lines, on
+// stderr, still go to log.txt only). MH4U_LOG_BACKTRACE: a SIGQUIT (kill -QUIT, or Ctrl-\) writes a backtrace.
+bool g_console_log = false;
+#if !defined(_WIN32)
+void LogBacktrace(int) {
+    void* bt[64];
+    const int n = backtrace(bt, 64);
+    std::fprintf(stderr, "[app] backtrace (%d frames):\n", n);
+    backtrace_symbols_fd(bt, n, fileno(stderr));
+    if (g_console_log) {
+        std::fprintf(stdout, "[app] backtrace (%d frames):\n", n);
+        backtrace_symbols_fd(bt, n, fileno(stdout));
+    }
+    std::fflush(stderr), std::fflush(stdout);
+    _exit(128 + SIGQUIT);
+}
+#endif
+
 void Logf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void Logf(const char* fmt, ...) {
     va_list ap;
@@ -110,6 +134,14 @@ void Logf(const char* fmt, ...) {
     std::vfprintf(stderr, fmt, ap);
     std::fputc('\n', stderr);
     va_end(ap);
+    if (g_console_log) {  // (the same line on the console: MH4U_CONSOLE_LOG)
+        va_start(ap, fmt);
+        std::fputs("[app] ", stdout);
+        std::vfprintf(stdout, fmt, ap);
+        std::fputc('\n', stdout);
+        va_end(ap);
+        std::fflush(stdout);
+    }
 }
 
 // ---- folders and files ---------------------------------------------------------------------------
@@ -238,6 +270,7 @@ long long MsSinceProcessStart() {
 
 void OpenLog() {
     const std::string log = g_paths.home + "/log.txt", prev = g_paths.home + "/log_prev.txt";
+    g_console_log = !Env("MH4U_CONSOLE_LOG").empty();  // (the log on the console too, for a debug run)
     std::error_code ec;
     fs::rename(P(prev), P(g_paths.home + "/log_prev2.txt"), ec);
     fs::rename(P(log), P(prev), ec);
@@ -1072,6 +1105,9 @@ bool pc_action(const char* method) {
 
 int main(int argc, char* argv[]) {
     diag_start();
+#if !defined(_WIN32)
+    signal(SIGQUIT, LogBacktrace);  // (kill -QUIT <pid> writes a backtrace to log.txt: a start that hangs)
+#endif
     pc_perf_name_threads();  // (the threads named for the [perf] lines and Windows' tools: pc_perf.h)
     // the mouse is a finger on the touch screen, as a mouse is on Android (SDL's touch events from it)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
@@ -1091,6 +1127,9 @@ int main(int argc, char* argv[]) {
         }
     OpenLog();
     std::fprintf(stderr, "[Info] App: MH4U for PC %s\n", MH4U_APP_VERSION);
+#if !defined(_WIN32)
+    Logf("pid %d", (int)getpid());  // (for a debug run: kill -QUIT <pid> for a backtrace)
+#endif
     diag_log_env();
     Logf("home %s, saves in %s", g_paths.home.c_str(), g_paths.save_folder.c_str());
     Logf("the start: main %lld ms after the process was made, the log at %lld ms (SDL's start between)", main_ms,
@@ -1116,21 +1155,25 @@ int main(int argc, char* argv[]) {
     PcGameFolder game_folder = pc_look_at_folder(folder, es);
     for (;;) {
         if (choose || !game_folder.problem.empty() || !Env("MH4U_LAUNCHER_SHOT").empty()) {
+            Logf("the start: the game folder screen%s", builder ? " (the builder)" : "");
             const std::string chosen = pc_launcher(game_folder, es, builder);
             builder = false;
             if (chosen.empty()) {
                 SDL_Quit();
                 return 0;
             }
+            Logf("the start: the game folder screen chose %s", chosen.c_str());
             game_folder = pc_look_at_folder(chosen, es);
             choose = false;
             if (!game_folder.problem.empty()) continue;
         }
+        Logf("the start: preparing the game's files");
         if (const std::string error = PrepareGameFiles(game_folder); !error.empty()) {
             Logf("the game's files: %s", error.c_str());
             game_folder.problem = error;
             continue;
         }
+        Logf("the start: the game's files are ready");
         break;
     }
     WriteText(g_paths.home + "/game_folder.txt", game_folder.folder + "\n");
@@ -1238,6 +1281,7 @@ int main(int argc, char* argv[]) {
     // OpenGL draws the window's picture (pc_screens.cpp: the renderer's buffers with no copy, the colour filter, PS1
     // style, frame generation); SDL's default renderer (Direct3D 11) if a GL context can't be had (MH4U_RENDERER=<SDL's
     // name of one>: that one, a test)
+    Logf("the start: creating the window");
     SDL_Window* window = pc_display_create_window("MH4U", start_display, SDL_WINDOW_OPENGL);
     Logf("the start: the window at %lld ms", MsSinceProcessStart());
     if (window == nullptr) {

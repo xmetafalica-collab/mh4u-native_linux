@@ -14,11 +14,13 @@
 // chosen, the tools) aside in one rename and deletes it on a thread of its own.
 #include "pc_builder.h"
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <bcrypt.h>
 #include <winhttp.h>
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -37,6 +39,8 @@
 #include "unzip.h"
 
 const char* const pcb_stage_names[PCB_STAGES] = {"tools", "extract", "recompile", "compile", "install"};
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -1240,3 +1244,29 @@ bool pcb_delete_tools() {
     info_changed();
     return true;
 }
+
+#else  // !_WIN32: no in-app builder on Linux yet (build with scripts/build_pc_linux.sh)
+
+void pcb_init() {}
+void pcb_snapshot(PcbJob* out) { *out = PcbJob{}; }
+int pcb_tail(char (*lines)[160], int max) { (void)lines; (void)max; return 0; }
+void pcb_info(PcbInfo* out) { *out = PcbInfo{}; }
+std::vector<PcbMods> pcb_mod_choices(const std::string& folder, const std::string& user) {
+    (void)folder;
+    (void)user;
+    return {{"", "", ""}};
+}
+bool pcb_start(const std::string& folder, const std::string& base, const std::string& update, const PcbMods& mods) {
+    (void)folder;
+    (void)base;
+    (void)update;
+    (void)mods;
+    return false;
+}
+void pcb_cancel() {}
+bool pcb_start_over(bool tools) { (void)tools; return false; }
+bool pcb_delete_tools() { return false; }
+bool pcb_running() { return false; }
+const char* pcb_wanted_id() { return MH4U_PC_CODE_ID; }
+
+#endif  // _WIN32

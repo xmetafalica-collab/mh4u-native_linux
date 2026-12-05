@@ -5,11 +5,20 @@
 // windows.h (its macros: near, far, min, max).
 #pragma once
 
+#if defined(_WIN32)
 #ifndef APIENTRY
 #define APIENTRY __stdcall
 #endif
 #ifndef WINGDIAPI
 #define WINGDIAPI __declspec(dllimport)
+#endif
+#else
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#ifndef WINGDIAPI
+#define WINGDIAPI __attribute__((visibility("default")))
+#endif
 #endif
 #include <GL/gl.h>
 #include <GL/glext.h>

@@ -1,4 +1,5 @@
 // MH4U for PC: the HDR output (pc_hdr.h)
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -8,6 +9,7 @@
 #include <windows.h>
 #include <d3d11_1.h>
 #include <dxgi1_6.h>
+#endif
 
 #include "pc_hdr.h"
 #include "pc_gl.h"
@@ -21,6 +23,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -653,3 +657,22 @@ void pc_hdr_shutdown() {
     Release(g.device);
     if (g.state == 1) g.state = 0;
 }
+
+#else  // !_WIN32: no HDR on Linux yet (the window is presented by SDL as SDR)
+
+bool pc_hdr_display(SDL_Window*, float* peak_nits) {
+    if (peak_nits != nullptr) *peak_nits = 0;
+    return false;
+}
+bool pc_hdr_on() { return false; }
+int pc_hdr_state() { return 0; }
+bool pc_hdr_start(SDL_Window*, SDL_Renderer*) { return false; }
+bool pc_hdr_begin(SDL_Renderer*, int, int) { return false; }
+void pc_hdr_overlay(SDL_Renderer*) {}
+void pc_hdr_present(SDL_Renderer*, bool) {}
+SDL_Surface* pc_hdr_read(SDL_Renderer*) { return nullptr; }
+void pc_hdr_save_output(const std::string&) {}
+void pc_hdr_preview(int, int) {}
+void pc_hdr_shutdown() {}
+
+#endif  // _WIN32

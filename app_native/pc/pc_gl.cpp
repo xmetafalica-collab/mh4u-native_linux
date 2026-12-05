@@ -45,10 +45,15 @@ bool pc_gl_load() {
     }
     PC_GL_FUNCS(PC_GL_LOAD)
 #undef PC_GL_LOAD
+#if defined(_WIN32)
     g_memory = g_ok && Has("GL_EXT_memory_object") && Has("GL_EXT_memory_object_win32") &&
                pc_glCreateMemoryObjectsEXT != nullptr && pc_glImportMemoryWin32HandleEXT != nullptr &&
                pc_glTexStorageMem2DEXT != nullptr && pc_glMemoryObjectParameterivEXT != nullptr &&
                pc_glDeleteMemoryObjectsEXT != nullptr;
+#else
+    // (Linux: no Win32 handle import; the shared screens use the pixel-readback fallback)
+    g_memory = false;
+#endif
     std::fprintf(stderr, "[Info] App: OpenGL %s on %s (GLSL %s): %s; memory objects %s\n",
                  reinterpret_cast<const char*>(glGetString(GL_VERSION)), reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
                  reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION)),

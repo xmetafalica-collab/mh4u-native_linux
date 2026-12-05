@@ -3,9 +3,13 @@
 // whoever runs at the tick and misses threads that wake and wait between two), summed by thread name.
 #include "pc_perf.h"
 
+#if defined(_WIN32)
 #include <windows.h>
 #include <intrin.h>
 #include <tlhelp32.h>
+#else
+#include <pthread.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -25,6 +29,8 @@
 #include "pc_display.h"
 
 extern "C" float perfstats_fps_cap(void);
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -368,3 +374,24 @@ void pc_perf_start() {
     if (const char* e = std::getenv("MH4U_PERF_SECONDS"); e != nullptr && std::atoi(e) > 0) seconds = std::clamp(std::atoi(e), 2, 3600);
     std::thread(Reporter, seconds).detach();
 }
+
+#else  // !_WIN32: no [perf] reporter on Linux yet; just name the threads
+
+namespace {
+void NameThread(const char* name) {
+    if (name == nullptr) return;
+    char buf[16] = {};
+    std::snprintf(buf, sizeof buf, "%.15s", name);
+    pthread_setname_np(pthread_self(), buf);
+}
+}  // namespace
+
+void pc_perf_name_this_thread(const char* name) { NameThread(name); }
+
+void pc_perf_name_threads() { NameThread("mh4u-window"); }
+
+void pc_perf_game_frame(uint32_t frame) { (void)frame; }
+void pc_perf_present() {}
+void pc_perf_start() {}
+
+#endif  // _WIN32

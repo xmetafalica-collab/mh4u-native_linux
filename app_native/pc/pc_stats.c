@@ -17,12 +17,14 @@
 //     count TSC ticks, so against rdtsc they give the cores, or the share of a core, used.
 // The CPU's temperature is not here: Windows gives it to no program without a kernel driver of its own.
 // Every minute while it runs, a [perf] line in the log.
+#if defined(_WIN32)
 #include <windows.h>
 #include <intrin.h>
 #include <math.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +33,8 @@
 
 #include "perf_hint.h"
 #include "pc_stats.h"
+
+#if defined(_WIN32)
 
 #define LOG(...) fprintf(stderr, __VA_ARGS__)
 #define PERIOD_MS 1000   // a pass a second
@@ -507,3 +511,13 @@ void winstats_level(int level) {
         if (!thread) LOG("[perf] the readout's sampler could not start (%lu): no PC figures\n", GetLastError());
     }
 }
+
+#else  // !_WIN32: no PC performance figures on Linux yet
+
+void winstats_level(int level) { (void)level; }
+uint32_t winstats_get(WinStats *out, uint32_t have) { (void)out; return have; }
+void winstats_set_luid(const uint8_t luid[8]) { (void)luid; }
+void perf_hint_thread(int role) { (void)role; }
+void perf_hint_frame(void) {}
+
+#endif  // _WIN32

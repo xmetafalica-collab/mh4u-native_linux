@@ -79,9 +79,14 @@
 #include "mh4n/runtime.h"
 
 // windows.h last: it defines macros (Yield() is an empty one) that would break the project's declarations above it
+#if defined(_WIN32)
 #include <windows.h>
 #include <io.h>
 #include <shellapi.h>
+#else
+#include <unistd.h>
+#include <limits.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -117,14 +122,23 @@ const wchar_t* g_restart_arg = L"";  //   its argument: --choose-folder (the gam
 fs::path P(const std::string& utf8) { return mh4n::utf8::PathFromUtf8(utf8); }
 
 std::string Env(const char* name) {
+#if defined(_WIN32)
     const wchar_t* v = _wgetenv(mh4n::utf8::ToWide(name).c_str());
     return v != nullptr ? mh4n::utf8::FromWide(v) : std::string();
+#else
+    const char* v = getenv(name);
+    return v != nullptr ? std::string(v) : std::string();
+#endif
 }
 
 // (the CRT's environment, which the runtime's getenv reads; only when not set already, unless `force`)
 void SetEnv(const char* name, const std::string& value, bool force = true) {
     if (!force && !Env(name).empty()) return;
+#if defined(_WIN32)
     _wputenv_s(mh4n::utf8::ToWide(name).c_str(), mh4n::utf8::ToWide(value).c_str());
+#else
+    setenv(name, value.c_str(), 1);
+#endif
 }
 
 bool Exists(const std::string& path) {
@@ -201,14 +215,25 @@ void ReloadSaves() {
 
 // The runtime and the app log to stderr: into log.txt in the home, the last two sessions' kept as log_prev.txt and
 // log_prev2.txt (as Android's)
-// Milliseconds since Windows made this process (the start's steps in the log: what a first start waits for before the
+// Milliseconds since this process started (the start's steps in the log: what a first start waits for before the
 // window, the window, the game's first picture)
 long long MsSinceProcessStart() {
+#if defined(_WIN32)
     FILETIME created{}, exited{}, kernel{}, user{}, now{};
     if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return -1;
     GetSystemTimePreciseAsFileTime(&now);
     const auto ticks = [](const FILETIME& f) { return (static_cast<long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
     return (ticks(now) - ticks(created)) / 10000;
+#else
+    static const long long start = [] {
+        struct timespec ts{};
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+    }();
+    struct timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000 - start;
+#endif
 }
 
 void OpenLog() {
@@ -216,15 +241,18 @@ void OpenLog() {
     std::error_code ec;
     fs::rename(P(prev), P(g_paths.home + "/log_prev2.txt"), ec);
     fs::rename(P(log), P(prev), ec);
-    if (_wfreopen(mh4n::utf8::ToWide(log).c_str(), L"w", stderr) != nullptr) {
+    if (freopen(log.c_str(), "w", stderr) != nullptr) {
         std::setvbuf(stderr, nullptr, _IONBF, 0);
+#if defined(_WIN32)
         SetStdHandle(STD_ERROR_HANDLE, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stderr))));
+#endif
         diag_log_ready();
     }
 }
 
-// Starts MH4U.exe again (a new process: the runtime runs once in one) and lets this one end
+// Starts MH4U again (a new process: the runtime runs once in one) and lets this one end
 void Relaunch(const wchar_t* arg) {
+#if defined(_WIN32)
     wchar_t exe[MAX_PATH];
     if (GetModuleFileNameW(nullptr, exe, MAX_PATH) == 0) return;
     std::wstring cmd = L"\"" + std::wstring(exe) + L"\"";
@@ -243,6 +271,21 @@ void Relaunch(const wchar_t* arg) {
     } else {
         Logf("could not start again (error %lu)", GetLastError());
     }
+#else
+    char exe[PATH_MAX];
+    const ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return;
+    exe[n] = '\0';
+    std::string argn;
+    if (arg != nullptr) {
+        for (const wchar_t* p = arg; *p; ++p) argn += static_cast<char>(*p);  // (the restart args are ASCII)
+    }
+    if (fork() == 0) {
+        execl(exe, exe, argn.empty() ? nullptr : argn.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    Logf("started again%s%s", argn.empty() ? "" : " ", argn.c_str());
+#endif
 }
 
 // ---- the screens, from the game thread to the window ---------------------------------------------
@@ -931,6 +974,7 @@ void LoadDragTest() {
         Logf("test: the window's width changed at game frame %u, %d steps", g_drag_frame, g_drag_steps);
 }
 void StartDragTest(SDL_Window* window) {
+#if defined(_WIN32)
     HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
     if (hwnd == nullptr) return;
     const int steps = g_drag_steps, px = g_drag_px;
@@ -949,6 +993,9 @@ void StartDragTest(SDL_Window* window) {
         g_drag_active.store(false);
     }).detach();
     Logf("test: the window's width is being changed (%d steps of %d px)", steps, px);
+#else
+    (void)window;
+#endif
 }
 void LiveShot(SDL_Renderer* renderer, int w, int h) {
     static unsigned saved = 0;
@@ -1104,9 +1151,11 @@ int main(int argc, char* argv[]) {
     // The code library read ahead on a thread of its own, at low priority (as MHGU for PC's): on a hard disk its pages
     // otherwise come one at a time as the game first runs them, the first minutes' stutters; from the cache, at once
     std::thread([lib = code] {
+#if defined(_WIN32)
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
         const Uint64 t0 = SDL_GetTicks();
-        FILE* f = _wfopen(mh4n::utf8::ToWide(lib).c_str(), L"rb");
+        FILE* f = fopen(lib.c_str(), "rb");
         if (f == nullptr) return;
         std::vector<char> chunk(4 << 20);
         size_t total = 0, n = 0;

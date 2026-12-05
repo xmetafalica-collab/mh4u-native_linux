@@ -12,9 +12,19 @@
 // lets the answers to a broadcast in).
 #include "net_lan.h"
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#else
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -33,6 +43,13 @@
 
 namespace rooms = mh4n::rooms;
 
+#if !defined(_WIN32)
+using SOCKET = int;
+constexpr SOCKET INVALID_SOCKET = -1;
+inline int closesocket(SOCKET s) { return close(s); }
+inline int WSAGetLastError() { return errno; }
+#endif
+
 namespace {
 
 constexpr char kMagic[4] = {'M', 'H', '4', 'R'};
@@ -50,11 +67,15 @@ void lan_log(const char* fmt, ...) {
 }
 
 bool winsock() {  // (once: the rooms' library starts it too, for itself)
+#if defined(_WIN32)
     static const bool ok = [] {
         WSADATA data;
         return WSAStartup(MAKEWORD(2, 2), &data) == 0;
     }();
     return ok;
+#else
+    return true;  // (POSIX sockets need no start-up)
+#endif
 }
 
 std::uint32_t random32() {
@@ -79,10 +100,17 @@ void put_text(std::vector<std::uint8_t>& b, const std::string& text, size_t most
 
 // Waits up to `ms` for something to read on `s`: true when there is
 bool readable(SOCKET s, int ms) {
+#if defined(_WIN32)
     WSAPOLLFD p{};
     p.fd = s;
     p.events = POLLRDNORM;
     return WSAPoll(&p, 1, ms) > 0 && (p.revents & (POLLRDNORM | POLLERR | POLLHUP)) != 0;
+#else
+    pollfd p{};
+    p.fd = s;
+    p.events = POLLIN;
+    return poll(&p, 1, ms) > 0 && (p.revents & (POLLIN | POLLERR | POLLHUP)) != 0;
+#endif
 }
 
 // ---- the answers, while this PC hosts a room
@@ -122,7 +150,7 @@ void respond(Responder* r) {
     while (!r->stop.load()) {
         if (!readable(r->socket, 200)) continue;
         sockaddr_in from{};
-        int len = sizeof from;
+        socklen_t len = sizeof from;
         const int n = recvfrom(r->socket, reinterpret_cast<char*>(buf), sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &len);
         if (n < 12 || std::memcmp(buf, kMagic, 4) != 0 || buf[4] != kVersion || buf[5] != kSearch) continue;
         if (!rooms::IsHosting()) continue;
@@ -185,6 +213,7 @@ SearchState& search_state() {  // (on the heap and never freed: its thread may o
 
 // Each network's own broadcast address (every adapter that is up, but the loopback), and this PC's addresses
 void networks(std::vector<in_addr>* broadcast, std::vector<in_addr>* mine) {
+#if defined(_WIN32)
     ULONG size = 16 * 1024;
     std::vector<unsigned char> buffer(size);
     ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
@@ -210,6 +239,20 @@ void networks(std::vector<in_addr>* broadcast, std::vector<in_addr>* mine) {
             broadcast->push_back(b);
         }
     }
+#else
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return;
+    for (ifaddrs* a = list; a != nullptr; a = a->ifa_next) {
+        if (a->ifa_addr == nullptr || a->ifa_addr->sa_family != AF_INET) continue;
+        if ((a->ifa_flags & IFF_UP) == 0 || (a->ifa_flags & IFF_LOOPBACK) != 0) continue;
+        const in_addr addr = reinterpret_cast<sockaddr_in*>(a->ifa_addr)->sin_addr;
+        mine->push_back(addr);
+        if (a->ifa_netmask == nullptr || a->ifa_broadaddr == nullptr) continue;
+        const in_addr b = reinterpret_cast<sockaddr_in*>(a->ifa_broadaddr)->sin_addr;
+        broadcast->push_back(b);
+    }
+    freeifaddrs(list);
+#endif
 }
 
 bool parse(const std::uint8_t* b, size_t n, std::uint32_t nonce, LanRoom* room, std::uint32_t* id) {
@@ -245,8 +288,13 @@ void search_thread() {
     networks(&broadcast, &mine);
     const SOCKET s = winsock() ? socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) : INVALID_SOCKET;
     if (s != INVALID_SOCKET) {
+#if defined(_WIN32)
         BOOL one = TRUE;
         setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&one), sizeof one);
+#else
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_BROADCAST, &one, sizeof one);
+#endif
         const std::uint32_t nonce = random32();
         std::vector<std::uint8_t> probe(kMagic, kMagic + 4);
         probe.push_back(kVersion);
@@ -283,7 +331,7 @@ void search_thread() {
             if (!readable(s, std::max(ms, 1))) continue;
             std::uint8_t buf[1500];
             sockaddr_in from{};
-            int len = sizeof from;
+            socklen_t len = sizeof from;
             const int n = recvfrom(s, reinterpret_cast<char*>(buf), sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &len);
             LanRoom room;
             std::uint32_t id = 0;

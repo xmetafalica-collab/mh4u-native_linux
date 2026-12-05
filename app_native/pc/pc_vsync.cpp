@@ -9,7 +9,11 @@
 // with the window's presents (48 or 60 Hz on a 75 Hz monitor), not with the display's vblank.
 #include "pc_vsync.h"
 
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include <atomic>
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -22,6 +26,8 @@
 
 #include "mh4n/pacing_trace.h"
 #include "pc_perf.h"
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -204,3 +210,10 @@ void pc_vsync_lock(bool on) {
     g_lock.store(on);
     if (!on) mh4n::pacing::g_vblank_lock_ns.store(-1, std::memory_order_relaxed);
 }
+
+#else  // !_WIN32: no display-scanline vsync on Linux yet; the game's VBlank keeps its own clock
+
+void pc_vsync_start(SDL_Window* window) { (void)window; }
+void pc_vsync_lock(bool on) { mh4n::pacing::g_vblank_lock_ns.store(on ? 0 : -1, std::memory_order_relaxed); }
+
+#endif  // _WIN32

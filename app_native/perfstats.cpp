@@ -34,10 +34,10 @@
 #include "perfstats.h"
 #ifdef _WIN32
 #include "pc_stats.h"
+#endif
 // (the PC's level: 0 or 1 the GPU's temperature on the line, 2 the GPU's and the CPU's lines too; settings_pc.inc)
 static std::atomic<int> g_pc_level{0};
 void perfstats_set_pc_level(int level) { g_pc_level = level; }
-#endif
 
 // (MHGU's settings gave these: here the app sets them)
 static std::atomic<bool> g_show_stats{false};

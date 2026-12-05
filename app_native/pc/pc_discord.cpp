@@ -36,7 +36,11 @@
 #include "presence.h"
 #include "settings_panel.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (last: its macros)
+#endif
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -405,3 +409,11 @@ std::string pc_discord_status(bool es) {
     default: return "";
     }
 }
+
+#else  // !_WIN32: no Discord Rich Presence on Linux yet
+
+void pc_discord_start() {}
+void pc_discord_frame() {}
+std::string pc_discord_status(bool es) { (void)es; return ""; }
+
+#endif  // _WIN32

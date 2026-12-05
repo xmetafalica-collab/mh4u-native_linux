@@ -31,11 +31,17 @@
 #include "mh4n/runtime.h"
 #include "pc_app.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (last: its macros)
 #include <io.h>
 #include <shellapi.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
+
+#if defined(_WIN32)
 
 namespace {
 
@@ -416,3 +422,19 @@ int pc_crash_screen(const std::string& why, bool es) {
     }
     return 0;
 }
+
+#else  // !_WIN32: no crash error screen on Linux yet; the log gets the report
+
+void pc_crash_install() {}
+void pc_crash_device_lost(const char* where) {
+    std::fprintf(stderr, "\n*** MH4U: the GPU stopped answering (Vulkan device lost: %s).\n", where != nullptr ? where : "?");
+    _exit(1);
+}
+void pc_crash_open(const char* why) { std::fprintf(stderr, "*** MH4U: the game stopped: %s\n", why != nullptr ? why : "?"); }
+int pc_crash_screen(const std::string& why, bool es) {
+    (void)es;
+    std::fprintf(stderr, "*** MH4U: the game stopped because of an error: %s (see log.txt)\n", why.c_str());
+    return 0;
+}
+
+#endif  // _WIN32

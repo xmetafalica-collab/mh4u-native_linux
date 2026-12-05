@@ -37,10 +37,12 @@
 #include "unzip.h"
 #include "verify_files.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (last: its macros)
 #include <commctrl.h>
 #include <shellapi.h>
 #include <wincodec.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -165,7 +167,7 @@ void Log(const std::string& line) { std::fprintf(stderr, "[files] %s\n", line.c_
 // A test's variable, as the process has it now (the restart hands the next stage's on: Restart)
 std::string TestEnv(const char* name) {
     char v[1024];
-    const DWORD n = GetEnvironmentVariableA(name, v, sizeof v);
+    const unsigned n = GetEnvironmentVariableA(name, v, sizeof v);
     return n > 0 && n < sizeof v ? std::string(v, n) : std::string();
 }
 std::string OneLine(std::string s) {
@@ -241,6 +243,7 @@ struct AskArg {
 // Windows' task dialog (comctl32 6, MH4U.manifest): the question as Windows' own, its text wrapped and its buttons as wide
 // as their words at any display scaling (SDL's box cut long ones short at 150 %); false when it can't be shown
 bool TaskDialogAsk(AskArg* a) {
+#if defined(_WIN32)
     using Fn = HRESULT(WINAPI*)(const TASKDIALOGCONFIG*, int*, int*, BOOL*);
     static const Fn fn = reinterpret_cast<Fn>(
         reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect")));
@@ -266,6 +269,10 @@ bool TaskDialogAsk(AskArg* a) {
     a->answer = pressed >= 100 && pressed < 100 + static_cast<int>(buttons.size()) ? pressed - 100
                                                                                   : static_cast<int>(buttons.size()) - 1;  // (Esc)
     return true;
+#else
+    (void)a;
+    return false;  // (Linux: SDL's message box below)
+#endif
 }
 void SDLCALL AskOnMain(void* ud) {
     auto* a = static_cast<AskArg*>(ud);
@@ -354,6 +361,7 @@ void Explore(const fs::path& path, bool select) {
     const fs::path p = fs::path(path).make_preferred();  // (File Explorer's /select wants backslashes only)
     Log("File Explorer: " + U(p) + (select ? " (picked)" : ""));
     if (!TestEnv("MH4U_TEST_NO_EXPLORER").empty()) return;
+#if defined(_WIN32)
     const std::wstring w = p.wstring();
     if (select) {
         const std::wstring args = L"/select,\"" + w + L"\"";
@@ -361,6 +369,13 @@ void Explore(const fs::path& path, bool select) {
     } else {
         ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
+#else
+    const std::string folder = select ? U(p.parent_path()) : U(p);
+    if (fork() == 0) {
+        execlp("xdg-open", "xdg-open", folder.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+#endif
 }
 
 // ---- cheats and mods (ImportActivity.java)
@@ -1749,6 +1764,7 @@ std::string PictureName(std::string n) {  // (PicturesActivity's safeName)
 }
 // The picture at `from` as a PNG at `to`, at most 256 a side; "" or what went wrong
 std::string PictureToPng(const fs::path& from, const fs::path& to, bool es) {
+#if defined(_WIN32)
     const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const fs::path tmp = fs::path(to) += L".part";
     std::string error;
@@ -1800,6 +1816,24 @@ std::string PictureToPng(const fs::path& from, const fs::path& to, bool es) {
     if (!error.empty()) fs::remove(tmp, ec);
     if (SUCCEEDED(init)) CoUninitialize();
     return error;
+#else
+    // (Linux: SDL reads BMP; other formats need SDL_image, not linked here)
+    SDL_Surface* s = SDL_LoadBMP(from.c_str());
+    if (s == nullptr) return es ? "Linux no puede leer esa imagen" : "Linux can't read that picture";
+    const double k = std::min(1.0, 256.0 / std::max(s->w, s->h));
+    const int nw = k < 1 ? std::max(1, static_cast<int>(s->w * k + .5)) : s->w;
+    const int nh = k < 1 ? std::max(1, static_cast<int>(s->h * k + .5)) : s->h;
+    SDL_Surface* scaled = s;
+    if (k < 1) {
+        scaled = SDL_CreateSurface(nw, nh, s->format);
+        if (scaled != nullptr) SDL_BlitSurfaceScaled(s, nullptr, scaled, nullptr, SDL_SCALEMODE_LINEAR);
+    }
+    const bool ok = scaled != nullptr && SDL_SavePNG(scaled, to.c_str());
+    if (scaled != s) SDL_DestroySurface(scaled);
+    SDL_DestroySurface(s);
+    if (!ok) return (es ? "no se pudo escribir " : "can't write ") + U(to.filename());
+    return "";
+#endif
 }
 void ImportPicture(const std::string& picked) {
     const bool es = Spanish();

@@ -27,9 +27,13 @@
 #include "common/utf8.h"
 #include "pc_app.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (last: its macros)
 #include <shellapi.h>
 #include <winhttp.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -47,7 +51,7 @@ std::string g_file;
 void Log(const std::string& line) { std::fprintf(stderr, "[updates] %s\n", line.c_str()); }
 std::string TestEnv(const char* name) {
     char v[512];
-    const DWORD n = GetEnvironmentVariableA(name, v, sizeof v);
+    const unsigned n = GetEnvironmentVariableA(name, v, sizeof v);
     return n > 0 && n < sizeof v ? std::string(v, n) : std::string();
 }
 long long Now() {
@@ -117,6 +121,7 @@ bool Newer(const std::string& tag, const std::string& mine) {
 
 // One GET of the latest release; its tag_name, or "" (offline, a time-out, anything)
 std::string AskGitHub() {
+#if defined(_WIN32)
     std::string body, tag;
     HINTERNET ses = WinHttpOpen(L"4u-native", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!ses) ses = WinHttpOpen(L"4u-native", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -146,6 +151,10 @@ std::string AskGitHub() {
     if (con) WinHttpCloseHandle(con);
     WinHttpCloseHandle(ses);
     return tag;
+#else
+    // (Linux: no update check yet)
+    return "";
+#endif
 }
 
 std::string Shown(std::string tag) {
@@ -206,6 +215,14 @@ void pc_update_notice(bool es) {
     }
     if (answer != 0) return;  // (Later, or the window closed: on to the game)
     Log(std::string("View: ") + kPage);
-    if (TestEnv("MH4U_TEST_NO_EXPLORER").empty())
+    if (TestEnv("MH4U_TEST_NO_EXPLORER").empty()) {
+#if defined(_WIN32)
         ShellExecuteW(nullptr, L"open", mh4n::utf8::ToWide(kPage).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+        if (fork() == 0) {
+            execlp("xdg-open", "xdg-open", kPage, static_cast<char*>(nullptr));
+            _exit(127);
+        }
+#endif
+    }
 }

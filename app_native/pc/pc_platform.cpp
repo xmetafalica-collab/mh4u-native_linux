@@ -22,18 +22,26 @@
 #include "present_pacing.h"
 #include "thread_place.h"
 
+#if defined(_WIN32)
 #include <windows.h>  // (last: its macros)
+#endif
 
 // ---- a PC with two GPUs: the drivers' own way to have this program's OpenGL on the dedicated one (the renderer's Vulkan
 // takes it too, pc_settings' GPU row aside: the window's GL then imports its pictures with no copy) ----
+#if defined(_WIN32)
 extern "C" {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+#endif
 
 // ---- pc_compat.h -----------------------------------------------------------------------------------
 bool pc_replace_file(const char* from, const char* to) {
+#if defined(_WIN32)
     return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    return rename(from, to) == 0;
+#endif
 }
 
 // ---- app_jni.h: GameActivity's methods, the settings' actions ------------------------------------

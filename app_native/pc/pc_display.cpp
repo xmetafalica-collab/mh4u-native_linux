@@ -9,7 +9,9 @@
 
 #include "app_settings.h"
 
+#if defined(_WIN32)
 #include <dxgi.h>  // (last: windows.h's macros)
+#endif
 
 namespace {
 
@@ -173,6 +175,7 @@ void pc_set_window(SDL_Window* window) { g_window = window; }
 
 std::vector<std::string> pc_gpu_names() {
     std::vector<std::string> out;
+#if defined(_WIN32)
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) return out;
     IDXGIAdapter1* adapter = nullptr;
@@ -186,5 +189,8 @@ std::vector<std::string> pc_gpu_names() {
         adapter->Release();
     }
     factory->Release();
+#else
+    // (Linux: the Vulkan renderer picks the device; no adapter list here)
+#endif
     return out;
 }

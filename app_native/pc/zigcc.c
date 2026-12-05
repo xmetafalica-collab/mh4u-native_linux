@@ -1,18 +1,17 @@
 /*
- * zigcc.exe: Zig's C compiler for the PC builder (pc_builder.cpp; mh4n tools/pc_build.py gives it to tools/build_game.py
+ * zigcc: Zig's C compiler for the PC builder (pc_builder.cpp; mh4n tools/pc_build.py gives it to tools/build_game.py
  * as --cc), the PC's counterpart of the Android app's libzigcc.so (builder/toolrun.c). build_game.py runs a compiler as one
  * program with the compiler's arguments; Zig's is `zig cc` with a target, so this program runs
  *
- *     zig.exe cc -target x86_64-windows-gnu -fno-sanitize=undefined -g0 ARGS...
+ *     zig cc -target <target> -fno-sanitize=undefined -g0 ARGS...
  *
- * with zig.exe from MH4U_ZIG (the builder's own, which pc_builder.cpp names), else beside this program. The game's code
- * library is the same C as llvm-mingw's build of it, made by Zig's clang for the same target (MinGW-w64, UCRT). zig cc
- * turns on trapping checks of undefined behaviour unless told not to, and writes debug information: the game code relies
- * on -fwrapv and its friends, not on those checks, and its library needs no debug information. `-lm` is left out: on
- * Windows the C library has the math functions, and Zig's has no libm to link.
+ * with zig from MH4U_ZIG (the builder's own, which pc_builder.cpp names), else beside this program. On Windows the target
+ * is x86_64-windows-gnu; on Linux the native target. `-lm` is left out: on Windows the C library has the math functions,
+ * and Zig's has no libm to link.
  *
  * Its exit code is the compiler's; the build's job object (pc_builder.cpp) ends it with the build.
  */
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -73,3 +72,28 @@ int wmain(void) {
     CloseHandle(pi.hProcess);
     return (int)code;
 }
+#else
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* (Linux: run `zig cc` with the native target; the builder is not used here yet) */
+int main(int argc, char **argv) {
+    const char *zig = getenv("MH4U_ZIG");
+    if (zig == NULL || !*zig) zig = "zig";
+    char **args = calloc((size_t)argc + 8, sizeof *args);
+    if (!args) return 127;
+    int n = 0;
+    args[n++] = (char *)zig;
+    args[n++] = "cc";
+    args[n++] = "-fno-sanitize=undefined";
+    args[n++] = "-g0";
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "-lm") != 0) args[n++] = argv[i];
+    args[n] = NULL;
+    execvp(zig, args);
+    fprintf(stderr, "zigcc: %s can't be started\n", zig);
+    return 127;
+}
+#endif

@@ -29,11 +29,11 @@ in this version of the tools (code_library_id), which the app compares with its 
 starts the game, so that a library made with another version is found before it crashes.
 --print-id prints that id and does nothing else (the app's build puts it in the APK).
 
---pc builds the library for the port's PC app (MH4U.exe, Windows x64) instead, for the native runtime (it implies
---native), in <out>/recomp/pc/: mh4u_code_native.dll (_native_det with --deterministic), with its id beside it
-(mh4u_code_native.id). The PC app's id is its own (code_library_id with pc: PC_TARGET hashed in), so the Android app's
-never changes for it; --print-id --pc prints it (MH4U.exe's build puts it in the program). Copy both files into the game
-folder, beside the game and its update.
+--pc builds the library for the port's PC app (MH4U on Windows x64 or Linux x64) instead, for the native runtime (it implies
+--native), in <out>/recomp/pc/: mh4u_code_native.dll on Windows or mh4u_code_native.so on Linux (_native_det with
+--deterministic), with its id beside it (mh4u_code_native.id). The PC app's id is its own (code_library_id with pc: PC_TARGET
+hashed in, so Windows and Linux libraries differ), so the Android app's never changes for it; --print-id --pc prints it (the
+app's build puts it in the program). Copy both files into the game folder, beside the game and its update.
 
 --romfs gives the base game's dump (.3ds/.cci) or a game folder's romfs.bin (repeatable; a .3ds/.cci --dump is looked
 in too): the game's geometry shader programs in it (system/ltshader/LtShaderPackage.lfx) are compiled into the library
@@ -104,15 +104,18 @@ def code_library_id(native: bool = True, deterministic: bool = False, root: str 
     return h.hexdigest()[:16]
 
 
-# The PC app's library (--pc, MH4U.exe on Windows x64): what it is built for, hashed into its id (a change here makes every
-# player build theirs again, as a change to ID_FILES does), and its name, the one MH4U.exe looks for in the game folder.
-PC_TARGET = "windows-x86_64"
+# The PC app's library (--pc, MH4U on Windows x64 or Linux x64): what it is built for, hashed into its id (a change here
+# makes every player build theirs again, as a change to ID_FILES does), and its name, the one the app looks for in the game
+# folder. The target follows the platform: a Windows app loads a .dll, a Linux one a .so.
+PC_TARGET = "windows-x86_64" if sys.platform.startswith("win") else "linux-x86_64"
 PC_LIBRARY = "mh4u_code_native"
 
 
 def pc_library_name(deterministic: bool = False) -> str:
-    """The PC app's library: mh4u_code_native.dll (mh4u_code_native_det.dll with --deterministic)."""
-    return PC_LIBRARY + ("_det" if deterministic else "") + ".dll"
+    """The PC app's library: mh4u_code_native.dll on Windows, mh4u_code_native.so on Linux
+    (mh4u_code_native_det.<ext> with --deterministic)."""
+    ext = "dll" if sys.platform.startswith("win") else "so"
+    return PC_LIBRARY + ("_det" if deterministic else "") + "." + ext
 
 
 def id_path(library: str) -> str:
@@ -426,8 +429,9 @@ def main(argv=None) -> int:
                     help="build the library for the port's Android app (arm64) instead of this PC; with "
                          "--native, for the native app (libmh4u_code_native.so)")
     ap.add_argument("--pc", action="store_true",
-                    help="build the library for the port's PC app (MH4U.exe, Windows x64; implies --native): "
-                         "mh4u_code_native.dll and its .id, in <out>/recomp/pc/; with --print-id, print the PC app's id")
+                    help="build the library for the port's PC app (MH4U on Windows x64 or Linux x64; implies --native): "
+                         "mh4u_code_native.dll (Windows) or .so (Linux) and its .id, in <out>/recomp/pc/; with "
+                         "--print-id, print the PC app's id")
     ap.add_argument("--any-version", action="store_true", help="don't insist on a known code.bin")
     ap.add_argument("--mods", metavar="AZAHAR_USER_DIR",
                     help="apply the code mods in AZAHAR_USER_DIR/load/mods/<program id>/ (default: the "
@@ -466,9 +470,6 @@ def main(argv=None) -> int:
         if args.install:
             raise SystemExit(f"with --pc, --install has no folder to go to: copy {pc_library_name(args.deterministic)} "
                              "and its .id into your game folder, beside the game and its update")
-        if not sys.platform.startswith("win") and not args.cc:
-            raise SystemExit("--pc builds a Windows library: run it on Windows (or give --cc a MinGW clang, such as "
-                             f"llvm-mingw's {MINGW_CLANG})")
     modes = rbuild.native_defines(args.native, args.deterministic)   # exits on --deterministic alone
     if args.android and args.install and args.native:
         raise SystemExit("with --native --android, --install has no folder to go to: copy "

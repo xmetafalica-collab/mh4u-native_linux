@@ -29,8 +29,8 @@ rm -rf "$L" && mkdir -p "$L"
 for f in "$A"/*.txt; do
   case "$(basename "$f")" in Builder-tools.txt|libadrenotools.txt|MH4U-LEGAL.txt|THIRD_PARTY_NOTICES.txt) ;; *) cp "$f" "$L/" ;; esac
 done
-{ echo "This notice also covers MH4U for PC (MH4U), the same project's version for Linux and Windows. On PC, the code library each player builds is mh4u_code_native.dll."
-  echo; echo "Este aviso también cubre MH4U para PC (MH4U), la versión para Linux y Windows del mismo proyecto. En PC, la librería de código que arma cada jugador es mh4u_code_native.dll."
+{ echo "This notice also covers MH4U for PC (MH4U), the same project's version for Linux and Windows. On PC, the code library each player builds is mh4u_code_native.so on Linux (mh4u_code_native.dll on Windows)."
+  echo; echo "Este aviso también cubre MH4U para PC (MH4U), la versión para Linux y Windows del mismo proyecto. En PC, la librería de código que arma cada jugador es mh4u_code_native.so en Linux (mh4u_code_native.dll en Windows)."
   echo; tr -d '\r' < "$A/MH4U-LEGAL.txt"; } > "$L/MH4U-LEGAL.txt"
 { echo "These notices also cover MH4U for PC (MH4U), the same project built for Linux: the parts below are in MH4U, or in libSDL3.so.0 beside it, except what only the Android app has (its Java code and libraries, libadrenotools and the phone builder's launchers). Discord Rich Presence talks to the Discord app with the program's own code, no Discord library. The PC builder's downloads are in Builder-tools.txt."
   echo; tr -d '\r' < "$A/THIRD_PARTY_NOTICES.txt"; } > "$L/THIRD_PARTY_NOTICES.txt"
@@ -49,13 +49,13 @@ fi
 { echo "MH4U for PC (Linux x64): what is in this folder, and where each license is."
   echo; echo "MH4U: the program, under the project's license (MH4U-GPL-3.0.txt) with its additional terms (MH4U-ADDITIONAL-TERMS.txt). THIRD_PARTY_NOTICES.txt lists the third-party code in it, each with its license file here, and SDL3 (SDL3.txt)."
   echo; echo "zigcc, builder_tools.zip and code_library_id.txt: the project's own files, under its license (builder_tools.zip: the tools that make the game code). cheats: the project's own optional cheats, off."
-  echo; echo "Nothing of the game is included: each player makes the game code library, mh4u_code_native.dll, from their own copy of the game. The Vulkan loader and the OpenGL driver are the graphics card's."
+  echo; echo "Nothing of the game is included: each player makes the game code library, mh4u_code_native.so, from their own copy of the game. The Vulkan loader and the OpenGL driver are the graphics card's."
   echo; echo "Monster Hunter is a trademark of the Great C. This project is not affiliated with, endorsed by or sponsored by the Great C or the Great N (MH4U-LEGAL.txt)."
   echo; echo "----------------------------------------"
   echo; echo "MH4U para PC (Linux x64): qué hay en esta carpeta y dónde está cada licencia."
   echo; echo "MH4U: el programa, con la licencia del proyecto (MH4U-GPL-3.0.txt) y sus términos adicionales (MH4U-ADDITIONAL-TERMS.txt). THIRD_PARTY_NOTICES.txt lista el código de terceros que lleva dentro, cada uno con su archivo de licencia aquí, y SDL3 (SDL3.txt)."
   echo; echo "zigcc, builder_tools.zip y code_library_id.txt: archivos propios del proyecto, con su licencia (builder_tools.zip: las herramientas que crean el código del juego). cheats: los trucos opcionales del proyecto, apagados."
-  echo; echo "No incluye nada del juego: cada jugador arma la librería de código del juego, mh4u_code_native.dll, con su propia copia del juego. El cargador de Vulkan y el controlador de OpenGL son los de la tarjeta gráfica."
+  echo; echo "No incluye nada del juego: cada jugador arma la librería de código del juego, mh4u_code_native.so, con su propia copia del juego. El cargador de Vulkan y el controlador de OpenGL son los de la tarjeta gráfica."
   echo; echo "Monster Hunter es una marca de la Gran C. Este proyecto no está afiliado, respaldado ni patrocinado por la Gran C ni la Gran N (MH4U-LEGAL.txt)."
 } > "$L/Linux.txt"
 # (every license file Linux.txt names is there)
@@ -64,8 +64,8 @@ for f in MH4U-GPL-3.0 MH4U-ADDITIONAL-TERMS THIRD_PARTY_NOTICES SDL3 DearImGui g
          Builder-tools MH4U-LEGAL; do
   [ -f "$L/$f.txt" ] || { echo "licenses: $f.txt is missing"; exit 1; }
 done
-# (the short guide at the folder's top: app_native/pc/README.txt, English and Spanish)
-cp "$ROOT/app_native/pc/README.txt" "$D/README.txt"
+# (the short guide at the folder's top: app_native/pc/README_linux.txt, English and Spanish)
+cp "$ROOT/app_native/pc/README_linux.txt" "$D/README.txt"
 ls -la "$D"
 # PACK=1: the release's archive, MH4U-Linux-<version>.tar.gz (app_version.h's MH4U_APP_VERSION), and its SHA-256 beside it
 if [ "${PACK:-0}" = 1 ]; then

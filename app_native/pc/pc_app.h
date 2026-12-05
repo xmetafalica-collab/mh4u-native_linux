@@ -32,7 +32,11 @@ void pc_paths_reload_saves();
 std::string pc_game_folder();
 
 // The code library this program runs with (pc.cmake's MH4U_PC_CODE_ID: mh4n tools/build_game.py --print-id --pc)
+#ifdef _WIN32
 constexpr const char* kPcLibrary = "mh4u_code_native.dll";
+#else
+constexpr const char* kPcLibrary = "mh4u_code_native.so";
+#endif
 constexpr const char* kPcLibraryId = "mh4u_code_native.id";
 
 // A game folder as the player made it: the game (.3ds, .cci or .cxi) and its 1.3.0 update (.cia), both decrypted, the

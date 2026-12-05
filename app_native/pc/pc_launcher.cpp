@@ -179,8 +179,9 @@ PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
                                 " Crear el código del juego en esta PC la hace con tu propia copia.");
     if (f.library.empty()) {
         f.library_problem = true;
-        f.problem = say("The game's code library (mh4u_code_native.dll) isn't in the folder.",
-                        "La librería de código del juego (mh4u_code_native.dll) no está en la carpeta.") + how;
+        f.problem = say((std::string("The game's code library (") + kPcLibrary + ") isn't in the folder.").c_str(),
+                        (std::string("La librería de código del juego (") + kPcLibrary + ") no está en la carpeta.").c_str()) +
+                    how;
         return f;
     }
     fs::path id_file = mh4n::utf8::PathFromUtf8(f.library);
@@ -189,19 +190,30 @@ PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
     f.library_id = inside.empty() ? beside : inside;
     if (!inside.empty() && !beside.empty() && inside != beside) {
         f.library_problem = true;
-        f.problem = say("The mh4u_code_native.dll and the mh4u_code_native.id beside it come from different builds (copied "
-                        "from two places). Copy both files of the same build together.",
-                        "La mh4u_code_native.dll y el mh4u_code_native.id que tiene al lado son de armados distintos "
-                        "(copiados de dos lugares). Copia juntos los dos archivos de un mismo armado.") + how;
+        f.problem = say((std::string("The ") + kPcLibrary + " and the " + kPcLibraryId +
+                         " beside it come from different builds (copied from two places). Copy both files of the same build "
+                         "together.")
+                            .c_str(),
+                        (std::string("La ") + kPcLibrary + " y el " + kPcLibraryId +
+                         " que tiene al lado son de armados distintos (copiados de dos lugares). Copia juntos los dos "
+                         "archivos de un mismo armado.")
+                            .c_str()) +
+                    how;
         return f;
     }
     if (f.library_id != MH4U_PC_CODE_ID) {
         f.library_problem = true;
         f.problem = (f.library_id.empty()
-                         ? say("This mh4u_code_native.dll has no id: it was made with an older version of the tool.",
-                               "Esta mh4u_code_native.dll no tiene id: se hizo con una versión anterior de la herramienta.")
-                         : say("This mh4u_code_native.dll is for another version of MH4U for PC (or for Android).",
-                               "Esta mh4u_code_native.dll es de otra versión de MH4U para PC (o de Android).")) + how;
+                         ? say((std::string("This ") + kPcLibrary + " has no id: it was made with an older version of the tool.")
+                                   .c_str(),
+                               (std::string("Esta ") + kPcLibrary +
+                                " no tiene id: se hizo con una versión anterior de la herramienta.")
+                                   .c_str())
+                         : say((std::string("This ") + kPcLibrary + " is for another version of MH4U for PC (or for Android).")
+                                   .c_str(),
+                               (std::string("Esta ") + kPcLibrary + " es de otra versión de MH4U para PC (o de Android).")
+                                   .c_str())) +
+                    how;
         std::fprintf(stderr, "[app] code library %s: id '%s', this program wants '%s'\n", f.library.c_str(),
                      f.library_id.c_str(), MH4U_PC_CODE_ID);
         return f;
@@ -221,6 +233,18 @@ const ImU32 PANEL = IM_COL32(50, 25, 24, 255), GOLD = IM_COL32(236, 212, 44, 255
             GREEN_RULE = IM_COL32(80, 142, 54, 255);
 bool g_es;
 const char* T(const char* en, const char* es) { return g_es ? es : en; }
+// The builder's own file names, as each platform spells them (the texts that name them)
+#ifdef _WIN32
+constexpr const char* kZigccName = "zigcc.exe";
+constexpr const char* kZigName = "zig.exe";
+constexpr const char* kExeName = "MH4U.exe";
+constexpr const char* kArchiveName = "MH4U-PC zip";
+#else
+constexpr const char* kZigccName = "zigcc";
+constexpr const char* kZigName = "zig";
+constexpr const char* kExeName = "MH4U";
+constexpr const char* kArchiveName = "MH4U-Linux archive";
+#endif
 
 struct Pick {
     std::mutex mutex;
@@ -351,7 +375,7 @@ std::string StatusLine(const PcbJob& j) {
     return s;
 }
 // A failure in words the player can act on (the tools' own message follows it on the page)
-const char* FailureText(const char* stage) {
+std::string FailureText(const char* stage) {
     const std::string s = stage;
     if (s == "space")
         return T("There isn't enough free space on the disk where MH4U is. Free some (it needs about 1.5 GB while it builds) "
@@ -368,10 +392,12 @@ const char* FailureText(const char* stage) {
                  "los dos están bloqueados, sirve otra red u otro DNS (como 1.1.1.1), o crear el código del juego a mano "
                  "(Abrir la guía).");
     if (s == "tools")
-        return T("The builder's files that came with MH4U are missing or don't match it (builder_tools.zip, zigcc.exe). "
-                 "Unzip the whole MH4U-PC zip again over this folder.",
-                 "Faltan los archivos del creador que vienen con MH4U, o no coinciden con él (builder_tools.zip, zigcc.exe). "
-                 "Vuelve a descomprimir todo el zip MH4U-PC sobre esta carpeta.");
+        return T(Fmt("The builder's files that came with MH4U are missing or don't match it (builder_tools.zip, %s). "
+                     "Unzip the whole %s again over this folder.",
+                     kZigccName, kArchiveName).c_str(),
+                 Fmt("Faltan los archivos del creador que vienen con MH4U, o no coinciden con él (builder_tools.zip, %s). "
+                     "Vuelve a descomprimir todo el %s sobre esta carpeta.",
+                     kZigccName, kArchiveName).c_str());
     if (s == "dest")
         return T("The game folder can't be written. Choose a folder you can write in (not in Program Files).",
                  "No se puede escribir en la carpeta del juego. Elige una carpeta en la que puedas escribir (no dentro de "
@@ -392,12 +418,18 @@ const char* FailureText(const char* stage) {
                  "folder, or Start over and delete the tools, and try again.",
                  "El Python del creador no pudo arrancar. Puede que tu antivirus lo haya bloqueado o borrado: permite la "
                  "carpeta builder de MH4U, o Empezar de cero y borrar las herramientas, y vuelve a intentarlo.");
+    if (s == "python")
+        return T("Python 3.10 or newer isn't installed. Install python3 (for example with your distribution's package "
+                 "manager) and try again.",
+                 "No está instalado Python 3.10 o más nuevo. Instala python3 (por ejemplo con el gestor de paquetes de tu "
+                 "distribución) y vuelve a intentarlo.");
     if (s == "recompile" || s == "shaders" || s == "compile" || s == "link")
-        return T("The tool failed while building the code. Try again: it goes on from where it stopped. If your antivirus "
-                 "removed zig.exe, allow MH4U's builder folder. If it fails again, share builder_log.txt (beside MH4U.exe).",
-                 "La herramienta falló al crear el código. Vuelve a intentarlo: sigue desde donde quedó. Si tu antivirus "
-                 "borró zig.exe, permite la carpeta builder de MH4U. Si vuelve a fallar, comparte builder_log.txt (junto a "
-                 "MH4U.exe).");
+        return T(Fmt("The tool failed while building the code. Try again: it goes on from where it stopped. If your antivirus "
+                     "removed %s, allow MH4U's builder folder. If it fails again, share builder_log.txt (beside %s).",
+                     kZigName, kExeName).c_str(),
+                 Fmt("La herramienta falló al crear el código. Vuelve a intentarlo: sigue desde donde quedó. Si tu antivirus "
+                     "borró %s, permite la carpeta builder de MH4U. Si vuelve a fallar, comparte builder_log.txt (junto a %s).",
+                     kZigName, kExeName).c_str());
     if (s == "install")
         return T("The game code couldn't be put in the game folder. Close the game if it is open in another window, check "
                  "the space and the access to the folder, and try again.",
@@ -653,10 +685,12 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
                       "Elige la carpeta con tu propia copia del juego. Necesita:"), TEXT);
             Wrapped(T("  - the game (.3ds or .cci) and its 1.3.0 update (.cia), both decrypted;",
                       "  - el juego (.3ds o .cci) y su actualización 1.3.0 (.cia), los dos descifrados;"), DIM);
-            Wrapped(T("  - the game's code library, mh4u_code_native.dll with its .id, made once on this PC from your game "
-                      "(Build the game code on this PC);",
-                      "  - la librería de código del juego, mh4u_code_native.dll con su .id, que se crea una vez en esta PC con "
-                      "tu juego (Crear el código del juego en esta PC);"), DIM);
+            Wrapped(T(Fmt("  - the game's code library, %s with its .id, made once on this PC from your game "
+                          "(Build the game code on this PC);",
+                          kPcLibrary).c_str(),
+                        Fmt("  - la librería de código del juego, %s con su .id, que se crea una vez en esta PC con "
+                            "tu juego (Crear el código del juego en esta PC);",
+                            kPcLibrary).c_str()), DIM);
             Wrapped(T("  - and, if you want, mods/ and textures/.", "  - y, si quieres, mods/ y textures/."), DIM);
             ImGui::Spacing();
             ImGui::Spacing();
@@ -729,7 +763,8 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
             Line(T("Folder:", "Carpeta:"), f.folder, true);
             Line(T("Game:", "Juego:"), f.base.empty() ? T("missing", "falta") : FileName(f.base), !f.base.empty());
             Line(T("Update:", "Actualización:"), f.update.empty() ? T("missing", "falta") : FileName(f.update), !f.update.empty());
-            Line(T("Makes:", "Crea:"), T("mh4u_code_native.dll (+ .id), in the folder", "mh4u_code_native.dll (+ .id), en la carpeta"),
+            Line(T("Makes:", "Crea:"),
+                 T(Fmt("%s (+ .id), in the folder", kPcLibrary).c_str(), Fmt("%s (+ .id), en la carpeta", kPcLibrary).c_str()),
                  true);
             Line(T("Now:", "Ahora:"),
                  f.library.empty()                      ? std::string(T("no game code yet", "todavía sin código del juego"))
@@ -853,10 +888,12 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
                 : done                          ? std::string(T("The game code is ready.", "El código del juego está listo."))
                 : f.base.empty() || f.update.empty()
                     ? std::string(T("The game or its update is missing from the folder.", "Falta el juego o su actualización en la carpeta."))
-                : !info.scripts_ok ? std::string(T("builder_tools.zip or zigcc.exe is missing beside MH4U.exe: unzip the whole "
-                                                   "MH4U-PC zip again.",
-                                                   "Falta builder_tools.zip o zigcc.exe junto a MH4U.exe: vuelve a descomprimir "
-                                                   "todo el zip MH4U-PC."))
+                : !info.scripts_ok ? std::string(T(Fmt("builder_tools.zip or %s is missing beside %s: unzip the whole "
+                                                     "%s again.",
+                                                     kZigccName, kExeName, kArchiveName).c_str(),
+                                                 Fmt("Falta builder_tools.zip o %s junto a %s: vuelve a descomprimir "
+                                                     "todo el %s.",
+                                                     kZigccName, kExeName, kArchiveName).c_str()))
                 : f.problem.empty() ? std::string(T("The game code here is up to date. Build again makes it anew.",
                                                     "El código del juego de esta carpeta está al día. Crear de nuevo lo vuelve "
                                                     "a crear."))

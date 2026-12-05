@@ -2,6 +2,25 @@
 
 [Español más abajo](#español)
 
+## 1.0.3.1
+
+Your code library stays valid: there's no need to build it again.
+
+1.0.3.1 adds the **in-app builder to MH4U for Linux**: the game's code library is now made by the program itself,
+from your own game and update, as on Windows.
+
+### MH4U for Linux: the in-app builder (new)
+
+- **Build the game code on this PC** (the game folder screen, or F1, System, Game code) now works on Linux: it
+  downloads Zig the first time (about 80 MB, checked by its SHA-256) and uses the system's Python 3.10+ (`python3`),
+  then takes 10 to 40 minutes, at low priority. **Cancel**, **Go on** and **Start over** as on Windows; the code mods
+  in your folder's `mods` go in, as in the app.
+- The library it makes is `mh4u_code_native.so` (instead of Windows' `mh4u_code_native.dll`), with its `.id` beside
+  it, in your game folder. The program's own id changes with the platform, so a Windows library is not used on Linux.
+- Needs `python3` (3.10 or newer) and `curl` or `wget` on the system; both are present on virtually every desktop.
+- The rest of the Linux port is unchanged: HDR output, Discord Rich Presence, the display-scanline VSync and the PC
+  performance readout are still not on Linux (the window is presented as SDR).
+
 ## 1.0.3
 
 Your code library stays valid: there's no need to build it again.
@@ -767,6 +786,26 @@ MH4U for Android is free. Only the links khorne-hub gives are official: if you g
 came with ads, it isn't the official one. Check the APK's SHA-256 against the release's `.sha256` file.
 
 ## Español
+
+## 1.0.3.1
+
+Tu librería de código sigue sirviendo: no hace falta crearla de nuevo.
+
+La 1.0.3.1 agrega el **builder dentro de la app a MH4U para Linux**: la librería de código del juego ahora la arma el
+propio programa, a partir de tu juego y su actualización, como en Windows.
+
+### MH4U para Linux: el builder de la app (nuevo)
+
+- **Crear el código del juego en esta PC** (la pantalla de carpeta del juego, o F1, Sistema, Código del juego) ya
+  funciona en Linux: descarga Zig la primera vez (unos 80 MB, verificado por su SHA-256) y usa el Python 3.10+ del
+  sistema (`python3`), y tarda de 10 a 40 minutos, con prioridad baja. **Cancelar**, **Seguir** y **Empezar de cero**
+  como en Windows; entran los mods de código de la carpeta `mods`, como en la app.
+- La librería que crea es `mh4u_code_native.so` (en vez de `mh4u_code_native.dll` de Windows), con su `.id` al lado,
+  en tu carpeta del juego. El id del programa cambia según la plataforma, así que una librería de Windows no se usa
+  en Linux.
+- Necesita `python3` (3.10 o más nuevo) y `curl` o `wget` en el sistema; los dos están en casi cualquier escritorio.
+- El resto del port a Linux no cambia: la salida HDR, Discord Rich Presence, el VSync por línea de exploración del
+  display y el readout de rendimiento de PC siguen sin estar en Linux (la ventana se presenta como SDR).
 
 ## 1.0.3
 

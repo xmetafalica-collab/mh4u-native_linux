@@ -14,11 +14,11 @@ void pc_log_row(std::vector<Row>& r) {
 const char* pc_build_help() {
     return say("Makes the game code again on this PC, from your own game and update in the game "
                "folder, with the code mods that are on: the game asks first, closes and opens its builder. The first time "
-               "it downloads its tools (about 90 MB); it takes about 10 to 40 minutes, depending on the PC. Save in the "
+               "it downloads Zig the first time only if it is not already installed (about 80 MB); it takes about 10 to 40 minutes, depending on the PC. Save in the "
                "game first.",
                "Vuelve a crear el código del juego en esta PC, a partir de tu propio juego y su "
                "actualización de la carpeta del juego, con los mods de código que estén activados: el juego pregunta "
-               "antes, se cierra y abre su creador. La primera vez descarga sus herramientas (unos 90 MB); tarda de unos "
+               "antes, se cierra y abre su creador. La primera vez descarga Zig solo si no está instalado ya (unos 80 MB); tarda de unos "
                "10 a 40 minutos, según la PC. Guarda la partida antes.");
 }
 

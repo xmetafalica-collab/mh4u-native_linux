@@ -231,6 +231,32 @@ bool write_text(const wchar_t* p, const char* text) {
     return fclose(f) == 0 && ok;
 }
 // A tool in place: its .installed mark names it, from either of its sources
+// A Zig already on the system (MH4U_ZIG, then PATH, then common locations): if one is there and runs, the builder
+// uses it instead of downloading PyPI's wheel. A version is not required to match: `zig cc` is what the build needs.
+std::string system_zig_path() {
+    auto works = [](const std::string& p) {
+        if (p.empty() || access(p.c_str(), X_OK) != 0) return false;
+        std::vector<std::string> args = {p, "version"};
+        std::vector<char*> av;
+        for (std::string& s : args) av.push_back(&s[0]);
+        av.push_back(nullptr);
+        std::string out;
+        RunResult rr = run_process(av.data(), nullptr, nullptr, [] {}, [&](const std::string& l) { if (out.empty()) out = l; });
+        return rr.started && rr.code == 0 && !out.empty();
+    };
+    if (const char* e = getenv("MH4U_ZIG"); e && *e) {
+        std::string p = e;
+        if (works(p)) return p;
+    }
+    std::string p = find_in_path("zig");
+    if (works(p)) return p;
+    for (const char* c : {"/usr/bin/zig", "/usr/local/bin/zig", "/opt/zig/zig", "/usr/local/zig/zig"}) {
+        std::string q = c;
+        if (works(q)) return q;
+    }
+    return "";
+}
+
 bool tool_installed(const Tool* t) {
     wchar_t name[32], mark[MAX_PATH];
     MultiByteToWideChar(CP_UTF8, 0, t->name, -1, name, 32);
@@ -709,6 +735,11 @@ void drop_parts(const Tool* t) {
 // would fail the same. Once in place, no source's half download stays
 Result install_tool(const Tool* t) {
     Result r;
+    if (t == &ZIG && !system_zig_path().empty()) {
+        g_zig_exe = system_zig_path();
+        say("zig: using the system's %s", g_zig_exe.c_str());
+        return r;
+    }
     if (tool_installed(t)) return r;
     wchar_t name[32], dest[MAX_PATH];
     MultiByteToWideChar(CP_UTF8, 0, t->name, -1, name, 32);
@@ -1299,7 +1330,7 @@ const Tool* other_source(const Tool*) { return nullptr; }  // (Linux: the PyPI w
 constexpr int64_t WORK_SPACE = 1300LL << 20;  // (tools/pc_build.py's: the C, the objects, Zig's cache, the library)
 
 // ---- paths (the player's folders can have any name: UTF-8 throughout)
-std::string g_home, g_root, g_exe_dir;
+std::string g_home, g_root, g_exe_dir, g_zig_exe;
 bool g_ready = false;
 
 std::string join(const std::string& a, const std::string& b) {
@@ -1356,7 +1387,9 @@ bool write_text(const std::string& p, const std::string& text) {
     return (bool)out;
 }
 // A tool in place: its .installed mark names it
+std::string system_zig_path();
 bool tool_installed(const Tool* t) {
+    if (t == &ZIG && !system_zig_path().empty()) return true;
     std::string text;
     if (!read_text(join(join(g_root, t->name), ".installed"), &text)) return false;
     char want[200];
@@ -1652,6 +1685,30 @@ RunResult run_process(char* const argv[], char* const envp[], const char* cwd, c
     return rr;
 }
 
+std::string system_zig_path() {
+    auto works = [](const std::string& p) {
+        if (p.empty() || access(p.c_str(), X_OK) != 0) return false;
+        std::vector<std::string> args = {p, "version"};
+        std::vector<char*> av;
+        for (std::string& s : args) av.push_back(&s[0]);
+        av.push_back(nullptr);
+        std::string out;
+        RunResult rr = run_process(av.data(), nullptr, nullptr, [] {}, [&](const std::string& l) { if (out.empty()) out = l; });
+        return rr.started && rr.code == 0 && !out.empty();
+    };
+    if (const char* e = getenv("MH4U_ZIG"); e && *e) {
+        std::string p = e;
+        if (works(p)) return p;
+    }
+    std::string p = find_in_path("zig");
+    if (works(p)) return p;
+    for (const char* c : {"/usr/bin/zig", "/usr/local/bin/zig", "/opt/zig/zig", "/usr/local/zig/zig"}) {
+        std::string q = c;
+        if (works(q)) return q;
+    }
+    return "";
+}
+
 // ---- downloads (curl, or wget where there is no curl: the system's TLS and proxy settings)
 Result download(const Tool* t, const std::string& part) {
     Result r;
@@ -1826,6 +1883,11 @@ void drop_parts(const Tool* t) {
 // A tool in place: from its own source, else from its other one. Once in place, no source's half download stays
 Result install_tool(const Tool* t) {
     Result r;
+    if (t == &ZIG && !system_zig_path().empty()) {
+        g_zig_exe = system_zig_path();
+        say("zig: using the system's %s", g_zig_exe.c_str());
+        return r;
+    }
     if (tool_installed(t)) return r;
     std::string dest = join(g_root, t->name);
     r = install_from(t, dest);
@@ -1974,7 +2036,9 @@ int run_build(const StartArg* a, int jobs, RunOut* o) {
         return -2;
     }
     std::string script = in_root(join("scripts", join("tools", "pc_build.py")));
-    std::string work = in_root("work"), zig = join(g_root, join("zig", "zig")), zigcc = join(g_exe_dir, "zigcc");
+    if (g_zig_exe.empty()) g_zig_exe = system_zig_path();
+    if (g_zig_exe.empty()) g_zig_exe = join(g_root, join("zig", "zig"));
+    std::string work = in_root("work"), zig = g_zig_exe, zigcc = join(g_exe_dir, "zigcc");
     std::string tmp = in_root("tmp"), cache = join(work, "zig-cache");
     mkdirs(tmp);
     std::string njobs = std::to_string(jobs), id = MH4U_PC_CODE_ID;
@@ -2076,7 +2140,7 @@ void build_thread(StartArg* a) {
         else
             finish(PCB_FAILED, space ? "space" : strstr(r.why, "builder_tools.zip") ? "tools" : "download", r.why, 0);
     } else {
-        say("tools: python %s, zig %s", "3.10+", ZIG.version);
+        say("tools: python %s, zig %s", "3.10+", g_zig_exe.c_str());
         set_stage(1);
         set_step("extract", 0, 0);
         jobs = jobs_for_now();
@@ -2116,6 +2180,7 @@ void pcb_init() {
     g_home = fs::absolute(pc_paths().home, ec).string();
     g_root = join(g_home, "builder");
     g_exe_dir = fs::absolute(pc_paths().exe_dir, ec).string();
+    g_zig_exe = system_zig_path();
     g_job.status = PCB_IDLE;
     g_ready = true;
     drop_trash_later();
